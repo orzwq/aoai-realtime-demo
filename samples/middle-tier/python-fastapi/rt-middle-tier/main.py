@@ -18,6 +18,7 @@ from rtclient import (
     RTInputAudioItem,
     RTResponse,
     RTAudioContent,
+    UserMessageItem,
 )
 
 load_dotenv()
@@ -71,11 +72,25 @@ class RTSession:
         self.logger.debug(f"Initializing RT client with backend: {backend}")
 
         if backend == "azure":
-            return RTClient(
-                url=os.getenv("AZURE_OPENAI_ENDPOINT"),
-                token_credential=DefaultAzureCredential(),
-                deployment=os.getenv("AZURE_OPENAI_DEPLOYMENT"),
-            )
+            # return RTClient(
+            #     url=os.getenv("AZURE_OPENAI_ENDPOINT"),
+            #     token_credential=DefaultAzureCredential(),
+            #     deployment=os.getenv("AZURE_OPENAI_DEPLOYMENT"),
+            # )
+            azure_openai_api_key = os.getenv("AZURE_OPENAI_API_KEY")
+            # If the Azure OpenAI API key is not provided, use the DefaultAzureCredential
+            if not azure_openai_api_key:
+                return RTClient(
+                    url=os.getenv("AZURE_OPENAI_ENDPOINT"),
+                    token_credential=DefaultAzureCredential(),
+                    azure_deployment=os.getenv("AZURE_OPENAI_DEPLOYMENT"),
+                )
+            else:
+                return RTClient(
+                    url=os.getenv("AZURE_OPENAI_ENDPOINT"),
+                    key_credential=AzureKeyCredential(azure_openai_api_key),
+                    azure_deployment=os.getenv("AZURE_OPENAI_DEPLOYMENT"),
+                )
         return RTClient(
             key_credential=AzureKeyCredential(os.getenv("OPENAI_API_KEY")),
             model=os.getenv("OPENAI_MODEL"),
@@ -91,7 +106,8 @@ class RTSession:
         self.logger.debug("Configuring realtime session")
         await self.client.configure(
             modalities={"text", "audio"},
-            voice="coral",
+            # voice="coral",
+            voice="alloy",
             input_audio_format="pcm16",
             input_audio_transcription=InputAudioTranscription(model="whisper-1"),
             turn_detection=ServerVAD(),
@@ -100,7 +116,7 @@ class RTSession:
         greeting: ControlMessage = {
             "type": "control",
             "action": "connected",
-            "greeting": "You are now connected to the FastAPI server",
+            "greeting": "You are now connected to the server",
         }
         await self.send(greeting)
         self.logger.debug("Realtime session configured successfully")
@@ -120,11 +136,14 @@ class RTSession:
 
             if parsed["type"] == "user_message":
                 await self.client.send_item(
-                    {
-                        "type": "message",
-                        "role": "user",
-                        "content": [{"type": "input_text", "text": parsed["text"]}],
-                    }
+                    # {
+                    #     "type": "message",
+                    #     "role": "user",
+                    #     "content": [{"type": "input_text", "text": parsed["text"]}],
+                    # }
+                    UserMessageItem(
+                            content=[{"type": "input_text", "text": parsed["text"]}],  
+                        )
                 )
                 await self.client.generate_response()
                 self.logger.debug("User message processed successfully")
